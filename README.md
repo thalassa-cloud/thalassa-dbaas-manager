@@ -47,7 +47,7 @@ tcloud iam workload-identity-federation bootstrap kubernetes \
   --cluster "$CLUSTER_ID" \
   --namespace thalassa-dbaas-manager \
   --service-account thalassa-dbaas-manager \
-  --role dbaas:FullAdminAccess
+  --role dbaas:DbaasManager
 ```
 
 Copy Thalassa service account ID from the command output or UI (for example `sa-…`) into `THALASSA_SERVICE_ACCOUNT_ID` for the next step.
