@@ -161,6 +161,52 @@ metrics:
 # enable or disable the deployment of the Service monitor
 enableServiceMonitor: false
 
+# -- Cilium NetworkPolicy for the manager pods (requires Cilium CNI).
+# When enabled, selected pods are default-deny for ingress/egress except the allow rules below.
+# Enable only on clusters running Cilium with the CiliumNetworkPolicy CRD installed.
+ciliumNetworkPolicy:
+  # -- Create a CiliumNetworkPolicy for manager pods
+  enabled: false
+  # -- Annotations for the CiliumNetworkPolicy
+  annotations: {}
+
+  # -- Allow kubelet probes (host / remote-node) on the health port (8081)
+  allowHealthChecks: true
+
+  # -- Metrics ingress. Prefer restricting with fromNamespaces / fromEndpoints / fromEntities.
+  metrics:
+    # -- Allow scraping of the metrics port (defaults to metrics.servicePort when unset)
+    enabled: true
+    port: 8443
+    # -- Namespace names whose pods may scrape metrics (e.g. ["monitoring"])
+    fromNamespaces: []
+    # -- Raw Cilium fromEndpoints selectors for metrics scrapers
+    fromEndpoints: []
+    # -- Cilium entities allowed to scrape metrics (e.g. ["host", "remote-node"])
+    fromEntities: []
+
+  egress:
+    # -- Allow egress to the Kubernetes API server entity
+    allowKubeAPIServer: true
+    # -- Allow DNS to kube-system/kube-dns (required for toFQDNs)
+    allowDNS: true
+    # Optional override of CoreDNS / kube-dns endpoint selectors.
+    # dns:
+    #   toEndpoints:
+    #     - matchLabels:
+    #         io.kubernetes.pod.namespace: kube-system
+    #         k8s-app: kube-dns
+    # -- Allow HTTPS (or HTTP when thalassa.insecure) to thalassa.url via toFQDNs; falls back to world when URL empty
+    allowThalassaAPI: true
+    # -- Extra Cilium toFQDNs matchName / matchPattern objects (merged with thalassa.url host)
+    extraFQDNs: []
+    # -- Extra raw Cilium egress rules
+    extra: []
+
+  # -- Extra raw Cilium ingress rules
+  extraIngress: []
+
+
 # Enable when running more than one replica so only one manager reconciles at a time.
 leaderElection:
   enabled: false
