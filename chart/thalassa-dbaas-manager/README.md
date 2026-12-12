@@ -78,11 +78,42 @@ thalassa:
     clientSecretKey: client-secret
 ```
 
+## Cilium NetworkPolicy
+
+On Cilium clusters, set `ciliumNetworkPolicy.enabled: true` to create a default-deny `CiliumNetworkPolicy` for the manager pods. Built-in allows cover:
+
+- kubelet health probes (`host` / `remote-node` → port `8081`)
+- metrics scraping (port `8080`; restrict with `metrics.fromNamespaces` / `fromEndpoints` / `fromEntities`)
+- egress to `kube-apiserver`, cluster DNS, and the Thalassa API host from `thalassa.url` (`toFQDNs`)
+
+Requires the `CiliumNetworkPolicy` CRD. Leave disabled on non-Cilium clusters.
+
+```yaml
+ciliumNetworkPolicy:
+  enabled: true
+  metrics:
+    fromNamespaces:
+      - monitoring
+```
+
 ## Values
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | affinity | object | `{}` |  |
+| ciliumNetworkPolicy.allowHealthChecks | bool | `true` | Allow kubelet probes (host / remote-node) on port 8081 |
+| ciliumNetworkPolicy.annotations | object | `{}` | Annotations for the CiliumNetworkPolicy |
+| ciliumNetworkPolicy.egress.allowDNS | bool | `true` | Allow DNS to kube-system/kube-dns (required for toFQDNs) |
+| ciliumNetworkPolicy.egress.allowKubeAPIServer | bool | `true` | Allow egress to the Kubernetes API server entity |
+| ciliumNetworkPolicy.egress.allowThalassaAPI | bool | `true` | Allow HTTPS/HTTP to `thalassa.url` via toFQDNs |
+| ciliumNetworkPolicy.egress.extra | list | `[]` | Extra raw Cilium egress rules |
+| ciliumNetworkPolicy.egress.extraFQDNs | list | `[]` | Extra toFQDNs matchName / matchPattern entries |
+| ciliumNetworkPolicy.enabled | bool | `false` | Create a CiliumNetworkPolicy for manager pods |
+| ciliumNetworkPolicy.extraIngress | list | `[]` | Extra raw Cilium ingress rules |
+| ciliumNetworkPolicy.metrics.enabled | bool | `true` | Allow scraping of the metrics port (8080) |
+| ciliumNetworkPolicy.metrics.fromEndpoints | list | `[]` | Cilium fromEndpoints selectors for metrics scrapers |
+| ciliumNetworkPolicy.metrics.fromEntities | list | `[]` | Cilium entities allowed to scrape metrics |
+| ciliumNetworkPolicy.metrics.fromNamespaces | list | `[]` | Namespace names whose pods may scrape metrics |
 | enableServiceMonitor | bool | `false` |  |
 | envFrom | list | `[]` |  |
 | extraArgs | list | `[]` |  |

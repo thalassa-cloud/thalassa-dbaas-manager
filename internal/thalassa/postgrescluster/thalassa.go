@@ -70,6 +70,9 @@ func (h *Handler) specToUpdateRequest(pg *dbaasv1.PostgresCluster, sgIdentities 
 		AllocatedStorage:         uint64(pg.Spec.StorageGB),
 		Replicas:                 int(pg.Spec.Instances),
 	}
+	if id := pg.Spec.InstanceType.ID; id != "" {
+		req.DatabaseInstanceTypeIdentity = &id
+	}
 	if objectStoreID != "" {
 		id := objectStoreID
 		req.DbObjectStoreIdentity = &id
@@ -83,6 +86,13 @@ func (h *Handler) specToUpdateRequest(pg *dbaasv1.PostgresCluster, sgIdentities 
 		req.MaintenanceStartAt = &s
 	}
 	return req
+}
+
+func dbClusterInstanceTypeIdentity(c *dbaas.DbCluster) string {
+	if c == nil || c.DatabaseInstanceType == nil {
+		return ""
+	}
+	return c.DatabaseInstanceType.Identity
 }
 
 func dbClusterObjectStoreIdentity(c *dbaas.DbCluster) string {
@@ -116,6 +126,12 @@ func (h *Handler) requiresUpdate(pg *dbaasv1.PostgresCluster, fetched *dbaas.DbC
 		return true
 	}
 	if uint64(pg.Spec.StorageGB) != fetched.AllocatedStorage {
+		return true
+	}
+	if id := pg.Spec.InstanceType.ID; id != "" && id != dbClusterInstanceTypeIdentity(fetched) {
+		return true
+	}
+	if !equality.Semantic.DeepEqual(pg.Spec.Parameters, fetched.Parameters) {
 		return true
 	}
 	if dbObjectStoreSpecDrift(objectStoreID, dbClusterObjectStoreIdentity(fetched)) {
