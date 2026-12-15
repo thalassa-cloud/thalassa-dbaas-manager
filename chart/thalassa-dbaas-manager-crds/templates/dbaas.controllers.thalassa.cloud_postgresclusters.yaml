@@ -532,6 +532,13 @@ spec:
           status:
             description: PostgresClusterStatus defines the observed state of PostgresCluster.
             properties:
+              appliedParameters:
+                additionalProperties:
+                  type: string
+                description: |-
+                  AppliedParameters is the spec.parameters map last sent to Thalassa.
+                  Drift uses this map because the API may return normalized parameter values.
+                type: object
               appliedRestore:
                 description: |-
                   AppliedRestore is the spec.restore value captured when restore started.

@@ -69,8 +69,10 @@ func (h *Handler) reconcilePostgresCluster(ctx context.Context, in ReconcileInpu
 		return h.setPostgresClusterErrorCondition(ctx, pg, "BackupScheduleReconcileFailed", err.Error(), err)
 	}
 
+	seedAppliedParameters(pg)
+
 	if h.requiresUpdate(pg, fetched, in.SGIdentities, in.ObjectStoreID) {
-		log.Info("updating PostgreSQL cluster in Thalassa", "identity", identity)
+		log.Info("updating PostgreSQL cluster in Thalassa", "identity", identity, "reason", h.updateReason(pg, fetched, in.SGIdentities, in.ObjectStoreID))
 		stdconditions.SetStandardConditions(&pg.Status.Conditions, stdconditions.ConditionStateProgressing, "Updating", "Updating PostgreSQL cluster in Thalassa")
 		if updateErr := h.updateStatusWithRetry(ctx, pg); updateErr != nil {
 			return ctrl.Result{RequeueAfter: requeueAfterStatusUpdateFailure}, updateErr
@@ -81,6 +83,7 @@ func (h *Handler) reconcilePostgresCluster(ctx context.Context, in ReconcileInpu
 			return h.setPostgresClusterErrorCondition(ctx, pg, "FailedUpdate", err.Error(), err)
 		}
 		h.Recorder.Eventf(pg, corev1.EventTypeNormal, "Updated", "Updated PostgreSQL cluster in Thalassa (%s)", identity)
+		pg.Status.AppliedParameters = cloneStringMap(pg.Spec.Parameters)
 		pg.Status.ReadyObservedAt = nil
 		stdconditions.SetStandardConditions(&pg.Status.Conditions, stdconditions.ConditionStateProgressing, "ClusterNotReady", "Cluster was just updated; re-checking readiness")
 		if updateErr := h.updateStatusWithRetry(ctx, pg); updateErr != nil {

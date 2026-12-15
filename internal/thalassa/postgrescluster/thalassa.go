@@ -88,11 +88,39 @@ func (h *Handler) specToUpdateRequest(pg *dbaasv1.PostgresCluster, sgIdentities 
 	return req
 }
 
-func dbClusterInstanceTypeIdentity(c *dbaas.DbCluster) string {
-	if c == nil || c.DatabaseInstanceType == nil {
-		return ""
+func instanceTypeMatches(id string, instanceType *dbaas.DatabaseInstanceType) bool {
+	if id == "" {
+		return true
 	}
-	return c.DatabaseInstanceType.Identity
+	if instanceType == nil {
+		return false
+	}
+	return id == instanceType.Identity || id == instanceType.Slug || id == instanceType.Name
+}
+
+func parameterSpecDrift(spec, applied map[string]string) bool {
+	return !equality.Semantic.DeepEqual(spec, applied)
+}
+
+// seedAppliedParameters records spec.parameters for a cluster that predates
+// status.appliedParameters. The Thalassa API may return normalized values, so
+// an empty status must not be treated as drift.
+func seedAppliedParameters(pg *dbaasv1.PostgresCluster) {
+	if pg == nil || pg.Status.ResourceID == "" || pg.Status.AppliedParameters != nil || len(pg.Spec.Parameters) == 0 {
+		return
+	}
+	pg.Status.AppliedParameters = cloneStringMap(pg.Spec.Parameters)
+}
+
+func cloneStringMap(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for key, value := range in {
+		out[key] = value
+	}
+	return out
 }
 
 func dbClusterObjectStoreIdentity(c *dbaas.DbCluster) string {
@@ -113,33 +141,40 @@ func dbObjectStoreSpecDrift(desiredIdentity, fetchedIdentity string) bool {
 }
 
 func (h *Handler) requiresUpdate(pg *dbaasv1.PostgresCluster, fetched *dbaas.DbCluster, sgIdentities []string, objectStoreID string) bool {
+	return h.updateReason(pg, fetched, sgIdentities, objectStoreID) != ""
+}
+
+func (h *Handler) updateReason(pg *dbaasv1.PostgresCluster, fetched *dbaas.DbCluster, sgIdentities []string, objectStoreID string) string {
 	if helpers.EffectiveName(pg.Name, pg.Spec.Metadata) != fetched.Name {
-		return true
+		return "name"
 	}
 	if pg.Spec.Description != fetched.Description {
-		return true
+		return "description"
 	}
 	if pg.Spec.DeleteProtection != fetched.DeleteProtection {
-		return true
+		return "deleteProtection"
 	}
 	if int(pg.Spec.Instances) != fetched.Replicas {
-		return true
+		return "instances"
 	}
 	if uint64(pg.Spec.StorageGB) != fetched.AllocatedStorage {
-		return true
+		return "storage"
 	}
-	if id := pg.Spec.InstanceType.ID; id != "" && id != dbClusterInstanceTypeIdentity(fetched) {
-		return true
+	if !instanceTypeMatches(pg.Spec.InstanceType.ID, fetched.DatabaseInstanceType) {
+		return "instanceType"
 	}
-	if !equality.Semantic.DeepEqual(pg.Spec.Parameters, fetched.Parameters) {
-		return true
+	if parameterSpecDrift(pg.Spec.Parameters, pg.Status.AppliedParameters) {
+		return "parameters"
 	}
 	if dbObjectStoreSpecDrift(objectStoreID, dbClusterObjectStoreIdentity(fetched)) {
-		return true
+		return "objectStore"
 	}
 	fetchedIDs := make([]string, 0, len(fetched.SecurityGroups))
 	for _, sg := range fetched.SecurityGroups {
 		fetchedIDs = append(fetchedIDs, sg.Identity)
 	}
-	return !equality.Semantic.DeepEqual(sgIdentities, fetchedIDs)
+	if !equality.Semantic.DeepEqual(sgIdentities, fetchedIDs) {
+		return "securityGroups"
+	}
+	return ""
 }
