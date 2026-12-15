@@ -454,6 +454,13 @@ func (in *PostgresClusterSpec) DeepCopy() *PostgresClusterSpec {
 func (in *PostgresClusterStatus) DeepCopyInto(out *PostgresClusterStatus) {
 	*out = *in
 	in.ReconcileStatus.DeepCopyInto(&out.ReconcileStatus)
+	if in.AppliedParameters != nil {
+		in, out := &in.AppliedParameters, &out.AppliedParameters
+		*out = make(map[string]string, len(*in))
+		for key, val := range *in {
+			(*out)[key] = val
+		}
+	}
 	if in.ReadyObservedAt != nil {
 		in, out := &in.ReadyObservedAt, &out.ReadyObservedAt
 		*out = (*in).DeepCopy()

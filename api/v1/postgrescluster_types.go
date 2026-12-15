@@ -289,6 +289,11 @@ type PostgresClusterStatus struct {
 	// +optional
 	EngineVersion string `json:"engineVersion,omitempty"`
 
+	// AppliedParameters is the spec.parameters map last sent to Thalassa.
+	// Drift uses this map because the API may return normalized parameter values.
+	// +optional
+	AppliedParameters map[string]string `json:"appliedParameters,omitempty"`
+
 	// ReadyObservedAt is when the cluster was first observed with status "ready". Used to require the cluster
 	// to remain ready for a minimum duration before setting the Ready condition to true.
 	// +optional

@@ -16,6 +16,7 @@ func TestRequiresUpdateParameters(t *testing.T) {
 	tests := []struct {
 		name       string
 		desired    map[string]string
+		applied    map[string]string
 		fetched    map[string]string
 		wantUpdate bool
 	}{
@@ -23,40 +24,42 @@ func TestRequiresUpdateParameters(t *testing.T) {
 			name: "unset matches unset",
 		},
 		{
-			name:    "nil matches empty",
-			fetched: map[string]string{},
+			name:    "nil matches empty applied",
+			applied: map[string]string{},
 		},
 		{
 			name:    "same parameters",
 			desired: map[string]string{"shared_buffers": "256MB", "work_mem": "4MB"},
-			fetched: map[string]string{"work_mem": "4MB", "shared_buffers": "256MB"},
+			applied: map[string]string{"work_mem": "4MB", "shared_buffers": "256MB"},
+			fetched: map[string]string{"shared_buffers": "16384", "work_mem": "4096", "max_connections": "100"},
 		},
 		{
 			name:       "value changed",
 			desired:    map[string]string{"shared_buffers": "512MB"},
-			fetched:    map[string]string{"shared_buffers": "256MB"},
+			applied:    map[string]string{"shared_buffers": "256MB"},
 			wantUpdate: true,
 		},
 		{
 			name:       "parameter added",
 			desired:    map[string]string{"shared_buffers": "256MB", "work_mem": "4MB"},
-			fetched:    map[string]string{"shared_buffers": "256MB"},
+			applied:    map[string]string{"shared_buffers": "256MB"},
 			wantUpdate: true,
 		},
 		{
 			name:       "parameter removed",
 			desired:    map[string]string{"shared_buffers": "256MB"},
-			fetched:    map[string]string{"shared_buffers": "256MB", "work_mem": "4MB"},
+			applied:    map[string]string{"shared_buffers": "256MB", "work_mem": "4MB"},
 			wantUpdate: true,
 		},
 		{
 			name:       "all parameters cleared",
-			fetched:    map[string]string{"shared_buffers": "256MB"},
+			applied:    map[string]string{"shared_buffers": "256MB"},
 			wantUpdate: true,
 		},
 		{
-			name:       "parameters set on empty cluster",
+			name:       "parameters not yet applied",
 			desired:    map[string]string{"shared_buffers": "256MB"},
+			fetched:    map[string]string{"shared_buffers": "16384"},
 			wantUpdate: true,
 		},
 	}
@@ -72,6 +75,7 @@ func TestRequiresUpdateParameters(t *testing.T) {
 			pg.Spec.Instances = 1
 			pg.Spec.StorageGB = 20
 			pg.Spec.Parameters = tt.desired
+			pg.Status.AppliedParameters = tt.applied
 
 			fetched := &dbaas.DbCluster{
 				Name:             "pg",
@@ -86,6 +90,28 @@ func TestRequiresUpdateParameters(t *testing.T) {
 	}
 }
 
+func TestSeedAppliedParameters(t *testing.T) {
+	t.Parallel()
+
+	withParameters := &dbaasv1.PostgresCluster{}
+	withParameters.Status.ResourceID = "db-1"
+	withParameters.Spec.Parameters = map[string]string{"work_mem": "4MB"}
+	seedAppliedParameters(withParameters)
+	require.Equal(t, map[string]string{"work_mem": "4MB"}, withParameters.Status.AppliedParameters)
+
+	alreadyRecorded := &dbaasv1.PostgresCluster{}
+	alreadyRecorded.Status.ResourceID = "db-1"
+	alreadyRecorded.Spec.Parameters = map[string]string{"work_mem": "8MB"}
+	alreadyRecorded.Status.AppliedParameters = map[string]string{"work_mem": "4MB"}
+	seedAppliedParameters(alreadyRecorded)
+	require.Equal(t, map[string]string{"work_mem": "4MB"}, alreadyRecorded.Status.AppliedParameters)
+
+	notCreated := &dbaasv1.PostgresCluster{}
+	notCreated.Spec.Parameters = map[string]string{"work_mem": "4MB"}
+	seedAppliedParameters(notCreated)
+	require.Nil(t, notCreated.Status.AppliedParameters)
+}
+
 func TestRequiresUpdateInstanceType(t *testing.T) {
 	t.Parallel()
 
@@ -93,6 +119,7 @@ func TestRequiresUpdateInstanceType(t *testing.T) {
 		name         string
 		desiredID    string
 		fetchedID    string
+		fetchedSlug  string
 		fetchedIsNil bool
 		wantUpdate   bool
 	}{
@@ -100,6 +127,12 @@ func TestRequiresUpdateInstanceType(t *testing.T) {
 			name:      "same instance type",
 			desiredID: "db-pgp-micro",
 			fetchedID: "db-pgp-micro",
+		},
+		{
+			name:        "spec id matches slug",
+			desiredID:   "db-pgp-small",
+			fetchedID:   "dit-123",
+			fetchedSlug: "db-pgp-small",
 		},
 		{
 			name:       "instance type changed",
@@ -138,7 +171,7 @@ func TestRequiresUpdateInstanceType(t *testing.T) {
 				AllocatedStorage: 20,
 			}
 			if !tt.fetchedIsNil {
-				fetched.DatabaseInstanceType = &dbaas.DatabaseInstanceType{Identity: tt.fetchedID}
+				fetched.DatabaseInstanceType = &dbaas.DatabaseInstanceType{Identity: tt.fetchedID, Slug: tt.fetchedSlug}
 			}
 
 			require.Equal(t, tt.wantUpdate, h.requiresUpdate(pg, fetched, nil, ""))
