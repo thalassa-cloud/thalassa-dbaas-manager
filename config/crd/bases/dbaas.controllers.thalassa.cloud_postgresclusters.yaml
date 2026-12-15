@@ -304,7 +304,7 @@ spec:
                     x-kubernetes-validations:
                     - message: set exactly one of targetTime or targetLSN
                       rule: '(has(self.targetTime) ? 1 : 0) + ((has(self.targetLSN)
-                        && self.targetLSN != ”) ? 1 : 0) == 1'
+                        && size(self.targetLSN) > 0) ? 1 : 0) == 1'
                   sourceClusterRef:
                     description: |-
                       SourceClusterRef is the cluster to back up when backupIdentity is empty.
@@ -330,10 +330,10 @@ spec:
                 x-kubernetes-validations:
                 - message: restore requires backupIdentity or sourceClusterRef name
                     or identity
-                  rule: (has(self.backupIdentity) && self.backupIdentity != ”) ||
-                    (has(self.sourceClusterRef) && ((has(self.sourceClusterRef.name)
-                    && self.sourceClusterRef.name != ”) || (has(self.sourceClusterRef.identity)
-                    && self.sourceClusterRef.identity != ”)))
+                  rule: (has(self.backupIdentity) && size(self.backupIdentity) > 0)
+                    || (has(self.sourceClusterRef) && ((has(self.sourceClusterRef.name)
+                    && size(self.sourceClusterRef.name) > 0) || (has(self.sourceClusterRef.identity)
+                    && size(self.sourceClusterRef.identity) > 0)))
               securityGroups:
                 description: SecurityGroupRefs reference security groups to attach.
                 items:
@@ -562,7 +562,7 @@ spec:
                     x-kubernetes-validations:
                     - message: set exactly one of targetTime or targetLSN
                       rule: '(has(self.targetTime) ? 1 : 0) + ((has(self.targetLSN)
-                        && self.targetLSN != ”) ? 1 : 0) == 1'
+                        && size(self.targetLSN) > 0) ? 1 : 0) == 1'
                   sourceClusterRef:
                     description: |-
                       SourceClusterRef is the cluster to back up when backupIdentity is empty.
@@ -588,10 +588,10 @@ spec:
                 x-kubernetes-validations:
                 - message: restore requires backupIdentity or sourceClusterRef name
                     or identity
-                  rule: (has(self.backupIdentity) && self.backupIdentity != ”) ||
-                    (has(self.sourceClusterRef) && ((has(self.sourceClusterRef.name)
-                    && self.sourceClusterRef.name != ”) || (has(self.sourceClusterRef.identity)
-                    && self.sourceClusterRef.identity != ”)))
+                  rule: (has(self.backupIdentity) && size(self.backupIdentity) > 0)
+                    || (has(self.sourceClusterRef) && ((has(self.sourceClusterRef.name)
+                    && size(self.sourceClusterRef.name) > 0) || (has(self.sourceClusterRef.identity)
+                    && size(self.sourceClusterRef.identity) > 0)))
               conditions:
                 description: Conditions represent the current state of the PostgresCluster.
                 items:
