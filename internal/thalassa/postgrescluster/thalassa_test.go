@@ -154,12 +154,12 @@ func TestSpecToUpdateRequestInstanceType(t *testing.T) {
 	pg.Name = "pg"
 	pg.Spec.InstanceType.ID = "db-pgp-medium"
 
-	req := h.specToUpdateRequest(pg, nil, "")
+	req := h.specToUpdateRequest(pg, nil, "", "")
 	require.NotNil(t, req.DatabaseInstanceTypeIdentity)
 	require.Equal(t, "db-pgp-medium", *req.DatabaseInstanceTypeIdentity)
 
 	pg.Spec.InstanceType.ID = ""
-	req = h.specToUpdateRequest(pg, nil, "")
+	req = h.specToUpdateRequest(pg, nil, "", "")
 	require.Nil(t, req.DatabaseInstanceTypeIdentity)
 }
 
@@ -196,7 +196,7 @@ func TestRequiresUpdateStorageGB(t *testing.T) {
 			}
 
 			require.Equal(t, tt.wantUpdate, h.requiresUpdate(pg, fetched, nil, ""))
-			require.Equal(t, uint64(tt.desiredGB), h.specToUpdateRequest(pg, nil, "").AllocatedStorage)
+			require.Equal(t, uint64(tt.desiredGB), h.specToUpdateRequest(pg, nil, "", "").AllocatedStorage)
 		})
 	}
 }

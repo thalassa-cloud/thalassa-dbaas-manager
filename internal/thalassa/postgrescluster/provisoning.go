@@ -60,6 +60,7 @@ func (h *Handler) createPostgresCluster(ctx context.Context, in ReconcileInput) 
 	}
 	pg.Status.ResourceStatus = string(created.Status)
 	pg.Status.EngineVersion = created.EngineVersion
+	pg.Status.AppliedPostgresVersion = pg.Spec.PostgresVersion
 	pg.Status.LastReconcileError = ""
 	if created.EndpointIpv4 != "" {
 		pg.Status.EndpointHost = created.EndpointIpv4

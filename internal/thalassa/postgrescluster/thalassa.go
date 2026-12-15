@@ -50,6 +50,7 @@ func (h *Handler) specToCreateRequest(pg *dbaasv1.PostgresCluster, subnetIdentit
 		s := uint(*pg.Spec.MaintenanceStartAt)
 		req.MaintenanceStartAt = &s
 	}
+	req.AutoUpgradePolicy = autoUpgradePolicyPointer(pg)
 	if restoreBackupID == "" {
 		req.PostgresInitDb = h.specToPostgresInitDb(pg.Spec.InitDb)
 		return req
@@ -58,7 +59,7 @@ func (h *Handler) specToCreateRequest(pg *dbaasv1.PostgresCluster, subnetIdentit
 	return req
 }
 
-func (h *Handler) specToUpdateRequest(pg *dbaasv1.PostgresCluster, sgIdentities []string, objectStoreID string) dbaas.UpdateDbClusterRequest {
+func (h *Handler) specToUpdateRequest(pg *dbaasv1.PostgresCluster, sgIdentities []string, objectStoreID string, engineVersion string) dbaas.UpdateDbClusterRequest {
 	req := dbaas.UpdateDbClusterRequest{
 		Name:                     helpers.EffectiveName(pg.Name, pg.Spec.Metadata),
 		Description:              pg.Spec.Description,
@@ -84,6 +85,11 @@ func (h *Handler) specToUpdateRequest(pg *dbaasv1.PostgresCluster, sgIdentities 
 	if pg.Spec.MaintenanceStartAt != nil {
 		s := uint(*pg.Spec.MaintenanceStartAt)
 		req.MaintenanceStartAt = &s
+	}
+	req.AutoUpgradePolicy = autoUpgradePolicyPointer(pg)
+	if engineVersion != "" {
+		version := engineVersion
+		req.EngineVersion = &version
 	}
 	return req
 }
@@ -132,6 +138,15 @@ func (h *Handler) requiresUpdate(pg *dbaasv1.PostgresCluster, fetched *dbaas.DbC
 		return true
 	}
 	if !equality.Semantic.DeepEqual(pg.Spec.Parameters, fetched.Parameters) {
+		return true
+	}
+	if maintenanceFieldDrift(pg.Spec.MaintenanceDay, fetched.MaintenanceDay) {
+		return true
+	}
+	if maintenanceFieldDrift(pg.Spec.MaintenanceStartAt, fetched.MaintenanceStartAt) {
+		return true
+	}
+	if upgradePolicyDrift(pg, fetched.AutoUpgradePolicy) {
 		return true
 	}
 	if dbObjectStoreSpecDrift(objectStoreID, dbClusterObjectStoreIdentity(fetched)) {

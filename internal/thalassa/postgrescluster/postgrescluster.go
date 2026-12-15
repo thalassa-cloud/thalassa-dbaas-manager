@@ -93,6 +93,9 @@ func (h *Handler) Reconcile(ctx context.Context, in ReconcileInput) (ctrl.Result
 	if err := checkRestoreImmutable(pg); err != nil {
 		return h.setPostgresClusterErrorCondition(ctx, pg, "RestoreImmutable", err.Error(), err)
 	}
+	if err := validateVersionUpgrade(pg); err != nil {
+		return h.setPostgresClusterErrorCondition(ctx, pg, "InvalidSpec", err.Error(), err)
+	}
 	if pg.Status.ResourceID == "" {
 		return h.createPostgresCluster(ctx, in)
 	}
