@@ -105,7 +105,7 @@ const (
 // PostgresClusterRestoreSpec creates this cluster from an existing backup instead of an empty database.
 // The block is immutable after the Thalassa cluster has been created.
 // Deleting this PostgresCluster follows spec.onDelete and does not modify the source cluster.
-// +kubebuilder:validation:XValidation:rule="(has(self.backupIdentity) && self.backupIdentity != ”) || (has(self.sourceClusterRef) && ((has(self.sourceClusterRef.name) && self.sourceClusterRef.name != ”) || (has(self.sourceClusterRef.identity) && self.sourceClusterRef.identity != ”)))",message="restore requires backupIdentity or sourceClusterRef name or identity"
+// +kubebuilder:validation:XValidation:rule="(has(self.backupIdentity) && size(self.backupIdentity) > 0) || (has(self.sourceClusterRef) && ((has(self.sourceClusterRef.name) && size(self.sourceClusterRef.name) > 0) || (has(self.sourceClusterRef.identity) && size(self.sourceClusterRef.identity) > 0)))",message="restore requires backupIdentity or sourceClusterRef name or identity"
 type PostgresClusterRestoreSpec struct {
 	// SourceClusterRef is the cluster to back up when backupIdentity is empty.
 	// The controller resolves it to a Thalassa cluster identity and takes a new backup at reconcile time.
@@ -127,7 +127,7 @@ type PostgresClusterRestoreSpec struct {
 
 // PostgresClusterRecoveryTarget is an optional point-in-time or LSN target inside the backup recovery window.
 // Set exactly one of targetTime or targetLSN.
-// +kubebuilder:validation:XValidation:rule="(has(self.targetTime) ? 1 : 0) + ((has(self.targetLSN) && self.targetLSN != ”) ? 1 : 0) == 1",message="set exactly one of targetTime or targetLSN"
+// +kubebuilder:validation:XValidation:rule="(has(self.targetTime) ? 1 : 0) + ((has(self.targetLSN) && size(self.targetLSN) > 0) ? 1 : 0) == 1",message="set exactly one of targetTime or targetLSN"
 type PostgresClusterRecoveryTarget struct {
 	// TargetTime is an RFC3339 timestamp inside the backup recovery window.
 	// +optional
