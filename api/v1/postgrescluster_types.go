@@ -395,7 +395,7 @@ type PostgresClusterInstanceStatus struct {
 // +kubebuilder:printcolumn:name="engineVersion",type=string,JSONPath=`.status.engineVersion`
 // +kubebuilder:printcolumn:name="instances",type=integer,JSONPath=`.status.instanceCount`
 // +kubebuilder:validation:XValidation:rule="!has(self.spec.restore) || !has(self.spec.initDb)",message="spec.initDb cannot be set when spec.restore is set"
-// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status.resourceId) || oldSelf.status.resourceId == '' || self.spec.restore == oldSelf.spec.restore",message="spec.restore is immutable after the cluster has been created"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status.resourceId) || oldSelf.status.resourceId == '' || ((has(self.spec.restore) == has(oldSelf.spec.restore)) && (!has(self.spec.restore) || self.spec.restore == oldSelf.spec.restore))",message="spec.restore is immutable after the cluster has been created"
 
 // PostgresCluster is the Schema for the PostgreSQL DB cluster API (Thalassa DBaaS).
 type PostgresCluster struct {

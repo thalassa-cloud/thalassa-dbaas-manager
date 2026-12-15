@@ -804,7 +804,8 @@ spec:
           rule: '!has(self.spec.restore) || !has(self.spec.initDb)'
         - message: spec.restore is immutable after the cluster has been created
           rule: '!has(oldSelf.status.resourceId) || oldSelf.status.resourceId == ''''
-            || self.spec.restore == oldSelf.spec.restore'
+            || ((has(self.spec.restore) == has(oldSelf.spec.restore)) && (!has(self.spec.restore)
+            || self.spec.restore == oldSelf.spec.restore))'
     served: true
     storage: true
     subresources:
