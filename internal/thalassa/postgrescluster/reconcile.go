@@ -70,6 +70,7 @@ func (h *Handler) reconcilePostgresCluster(ctx context.Context, in ReconcileInpu
 	}
 
 	seedAppliedParameters(pg)
+	seedAppliedInstanceType(pg)
 
 	if h.requiresUpdate(pg, fetched, in.SGIdentities, in.ObjectStoreID) {
 		log.Info("updating PostgreSQL cluster in Thalassa", "identity", identity, "reason", h.updateReason(pg, fetched, in.SGIdentities, in.ObjectStoreID))
@@ -84,6 +85,7 @@ func (h *Handler) reconcilePostgresCluster(ctx context.Context, in ReconcileInpu
 		}
 		h.Recorder.Eventf(pg, corev1.EventTypeNormal, "Updated", "Updated PostgreSQL cluster in Thalassa (%s)", identity)
 		pg.Status.AppliedParameters = cloneStringMap(pg.Spec.Parameters)
+		pg.Status.AppliedInstanceType = pg.Spec.InstanceType.ID
 		pg.Status.ReadyObservedAt = nil
 		stdconditions.SetStandardConditions(&pg.Status.Conditions, stdconditions.ConditionStateProgressing, "ClusterNotReady", "Cluster was just updated; re-checking readiness")
 		if updateErr := h.updateStatusWithRetry(ctx, pg); updateErr != nil {
