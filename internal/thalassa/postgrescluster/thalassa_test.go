@@ -110,6 +110,19 @@ func TestSeedAppliedParameters(t *testing.T) {
 	notCreated.Spec.Parameters = map[string]string{"work_mem": "4MB"}
 	seedAppliedParameters(notCreated)
 	require.Nil(t, notCreated.Status.AppliedParameters)
+
+	instanceType := &dbaasv1.PostgresCluster{}
+	instanceType.Status.ResourceID = "db-1"
+	instanceType.Spec.InstanceType.ID = "db-pgp-small"
+	seedAppliedInstanceType(instanceType)
+	require.Equal(t, "db-pgp-small", instanceType.Status.AppliedInstanceType)
+
+	instanceTypeChanged := &dbaasv1.PostgresCluster{}
+	instanceTypeChanged.Status.ResourceID = "db-1"
+	instanceTypeChanged.Spec.InstanceType.ID = "db-pgp-medium"
+	instanceTypeChanged.Status.AppliedInstanceType = "db-pgp-small"
+	seedAppliedInstanceType(instanceTypeChanged)
+	require.Equal(t, "db-pgp-small", instanceTypeChanged.Status.AppliedInstanceType)
 }
 
 func TestRequiresUpdateInstanceType(t *testing.T) {
@@ -118,6 +131,7 @@ func TestRequiresUpdateInstanceType(t *testing.T) {
 	tests := []struct {
 		name         string
 		desiredID    string
+		appliedID    string
 		fetchedID    string
 		fetchedSlug  string
 		fetchedIsNil bool
@@ -126,29 +140,32 @@ func TestRequiresUpdateInstanceType(t *testing.T) {
 		{
 			name:      "same instance type",
 			desiredID: "db-pgp-micro",
-			fetchedID: "db-pgp-micro",
+			appliedID: "db-pgp-micro",
+			fetchedID: "dit-micro",
 		},
 		{
-			name:        "spec id matches slug",
+			name:        "returned type identity differs from spec id",
 			desiredID:   "db-pgp-small",
+			appliedID:   "db-pgp-small",
 			fetchedID:   "dit-123",
-			fetchedSlug: "db-pgp-small",
+			fetchedSlug: "pgp-small",
 		},
 		{
 			name:       "instance type changed",
 			desiredID:  "db-pgp-medium",
-			fetchedID:  "db-pgp-micro",
+			appliedID:  "db-pgp-micro",
+			fetchedID:  "dit-micro",
 			wantUpdate: true,
 		},
 		{
-			name:         "instance type set when cluster has none",
-			desiredID:    "db-pgp-micro",
-			fetchedIsNil: true,
-			wantUpdate:   true,
+			name:       "instance type not yet applied",
+			desiredID:  "db-pgp-micro",
+			fetchedID:  "dit-other",
+			wantUpdate: true,
 		},
 		{
 			name:      "empty desired does not update",
-			fetchedID: "db-pgp-micro",
+			fetchedID: "dit-micro",
 		},
 	}
 
@@ -163,6 +180,7 @@ func TestRequiresUpdateInstanceType(t *testing.T) {
 			pg.Spec.Instances = 1
 			pg.Spec.StorageGB = 20
 			pg.Spec.InstanceType.ID = tt.desiredID
+			pg.Status.AppliedInstanceType = tt.appliedID
 
 			fetched := &dbaas.DbCluster{
 				Name:             "pg",

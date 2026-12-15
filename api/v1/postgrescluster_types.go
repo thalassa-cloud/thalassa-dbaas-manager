@@ -294,6 +294,11 @@ type PostgresClusterStatus struct {
 	// +optional
 	AppliedParameters map[string]string `json:"appliedParameters,omitempty"`
 
+	// AppliedInstanceType is the spec.instanceType.id last sent to Thalassa.
+	// The API returns a resolved instance type whose identity differs from that id.
+	// +optional
+	AppliedInstanceType string `json:"appliedInstanceType,omitempty"`
+
 	// ReadyObservedAt is when the cluster was first observed with status "ready". Used to require the cluster
 	// to remain ready for a minimum duration before setting the Ready condition to true.
 	// +optional

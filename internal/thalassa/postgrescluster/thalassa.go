@@ -88,14 +88,21 @@ func (h *Handler) specToUpdateRequest(pg *dbaasv1.PostgresCluster, sgIdentities 
 	return req
 }
 
-func instanceTypeMatches(id string, instanceType *dbaas.DatabaseInstanceType) bool {
-	if id == "" {
-		return true
-	}
-	if instanceType == nil {
+func instanceTypeSpecDrift(specID, applied string) bool {
+	if specID == "" {
 		return false
 	}
-	return id == instanceType.Identity || id == instanceType.Slug || id == instanceType.Name
+	return specID != applied
+}
+
+// seedAppliedInstanceType records spec.instanceType.id for a cluster that predates
+// status.appliedInstanceType. The API returns a resolved type, so comparing that
+// object to the spec id never converges.
+func seedAppliedInstanceType(pg *dbaasv1.PostgresCluster) {
+	if pg == nil || pg.Status.ResourceID == "" || pg.Status.AppliedInstanceType != "" || pg.Spec.InstanceType.ID == "" {
+		return
+	}
+	pg.Status.AppliedInstanceType = pg.Spec.InstanceType.ID
 }
 
 func parameterSpecDrift(spec, applied map[string]string) bool {
@@ -160,7 +167,7 @@ func (h *Handler) updateReason(pg *dbaasv1.PostgresCluster, fetched *dbaas.DbClu
 	if uint64(pg.Spec.StorageGB) != fetched.AllocatedStorage {
 		return "storage"
 	}
-	if !instanceTypeMatches(pg.Spec.InstanceType.ID, fetched.DatabaseInstanceType) {
+	if instanceTypeSpecDrift(pg.Spec.InstanceType.ID, pg.Status.AppliedInstanceType) {
 		return "instanceType"
 	}
 	if parameterSpecDrift(pg.Spec.Parameters, pg.Status.AppliedParameters) {
