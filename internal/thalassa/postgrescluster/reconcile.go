@@ -69,18 +69,35 @@ func (h *Handler) reconcilePostgresCluster(ctx context.Context, in ReconcileInpu
 		return h.setPostgresClusterErrorCondition(ctx, pg, "BackupScheduleReconcileFailed", err.Error(), err)
 	}
 
-	if h.requiresUpdate(pg, fetched, in.SGIdentities, in.ObjectStoreID) {
+	decision, err := h.planVersionUpgrade(ctx, pg, fetched, in.EngineVersion, time.Now())
+	if err != nil {
+		return h.setPostgresClusterErrorCondition(ctx, pg, "UpgradePlanFailed", err.Error(), err)
+	}
+	if decision.downgrade {
+		applyUpgradeStatus(pg, decision)
+		return h.setPostgresClusterErrorCondition(ctx, pg, "VersionDowngrade", decision.downgradeMessage, errVersionDowngrade)
+	}
+
+	if h.requiresUpdate(pg, fetched, in.SGIdentities, in.ObjectStoreID) || decision.applyEngineVersion {
 		log.Info("updating PostgreSQL cluster in Thalassa", "identity", identity)
 		stdconditions.SetStandardConditions(&pg.Status.Conditions, stdconditions.ConditionStateProgressing, "Updating", "Updating PostgreSQL cluster in Thalassa")
 		if updateErr := h.updateStatusWithRetry(ctx, pg); updateErr != nil {
 			return ctrl.Result{RequeueAfter: requeueAfterStatusUpdateFailure}, updateErr
 		}
-		updateReq := h.specToUpdateRequest(pg, in.SGIdentities, in.ObjectStoreID)
+		engineVersion := ""
+		if decision.applyEngineVersion {
+			engineVersion = decision.engineVersion
+		}
+		updateReq := h.specToUpdateRequest(pg, in.SGIdentities, in.ObjectStoreID, engineVersion)
 		_, err = h.DbaasClient.UpdateDbCluster(ctx, identity, updateReq)
 		if err != nil {
 			return h.setPostgresClusterErrorCondition(ctx, pg, "FailedUpdate", err.Error(), err)
 		}
 		h.Recorder.Eventf(pg, corev1.EventTypeNormal, "Updated", "Updated PostgreSQL cluster in Thalassa (%s)", identity)
+		if decision.recordApplied {
+			pg.Status.AppliedPostgresVersion = pg.Spec.PostgresVersion
+		}
+		applyUpgradeStatus(pg, decision)
 		pg.Status.ReadyObservedAt = nil
 		stdconditions.SetStandardConditions(&pg.Status.Conditions, stdconditions.ConditionStateProgressing, "ClusterNotReady", "Cluster was just updated; re-checking readiness")
 		if updateErr := h.updateStatusWithRetry(ctx, pg); updateErr != nil {
@@ -88,6 +105,11 @@ func (h *Handler) reconcilePostgresCluster(ctx context.Context, in ReconcileInpu
 		}
 		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 	}
+
+	if decision.recordApplied {
+		pg.Status.AppliedPostgresVersion = pg.Spec.PostgresVersion
+	}
+	applyUpgradeStatus(pg, decision)
 
 	if err := h.reconcileExposeService(ctx, pg); err != nil {
 		log.Error(err, "failed to reconcile expose Service, will retry")
@@ -111,6 +133,9 @@ func (h *Handler) reconcilePostgresCluster(ctx context.Context, in ReconcileInpu
 		if elapsed < postgresClusterReadyMinDur {
 			requeueAfter = max(postgresClusterReadyMinDur-elapsed, time.Second)
 		}
+	}
+	if decision.requeueAfter > 0 && decision.requeueAfter < requeueAfter {
+		requeueAfter = decision.requeueAfter
 	}
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
 }

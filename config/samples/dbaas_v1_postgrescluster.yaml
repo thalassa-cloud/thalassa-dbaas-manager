@@ -29,6 +29,18 @@ spec:
   #     schedule: "0 6 * * *"
   #     description: "Daily backup"
   postgresVersion: "18"
+  # Automatic upgrades are off by default (versionUpgrade.mode: None).
+  # A change to postgresVersion is applied immediately. A newer patch for the same
+  # spec string is not applied.
+  # Platform asks Thalassa to upgrade inside the maintenance window.
+  # versionUpgrade:
+  #   mode: Platform
+  #   policy: latest-patch
+  # maintenanceDay: 0
+  # maintenanceStartAt: 2
+  # Operator upgrades to the resolved postgresVersion only during that UTC hour.
+  # versionUpgrade:
+  #   mode: Operator
   instanceType:
     id: db-pgp-micro
   storageGB: 2

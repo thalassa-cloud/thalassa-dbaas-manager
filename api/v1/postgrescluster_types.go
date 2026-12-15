@@ -139,7 +139,77 @@ type PostgresClusterRecoveryTarget struct {
 	TargetLSN string `json:"targetLSN,omitempty"`
 }
 
+// PostgresClusterVersionUpgradeMode selects who applies PostgreSQL version upgrades.
+// +kubebuilder:validation:Enum=None;Platform;Operator
+type PostgresClusterVersionUpgradeMode string
+
+const (
+	// PostgresClusterVersionUpgradeModeNone does not upgrade when a newer patch appears.
+	// A change to spec.postgresVersion is applied immediately.
+	PostgresClusterVersionUpgradeModeNone PostgresClusterVersionUpgradeMode = "None"
+	// PostgresClusterVersionUpgradeModePlatform asks Thalassa to upgrade inside the maintenance window.
+	PostgresClusterVersionUpgradeModePlatform PostgresClusterVersionUpgradeMode = "Platform"
+	// PostgresClusterVersionUpgradeModeOperator upgrades to the resolved spec.postgresVersion only during the maintenance window.
+	PostgresClusterVersionUpgradeModeOperator PostgresClusterVersionUpgradeMode = "Operator"
+)
+
+// PostgresClusterVersionUpgradePolicy is the Thalassa auto-upgrade policy used when mode is Platform.
+// +kubebuilder:validation:Enum=latest-patch;latest-minor;latest-stable;latest-major;latest-version
+type PostgresClusterVersionUpgradePolicy string
+
+const (
+	PostgresClusterVersionUpgradePolicyLatestPatch   PostgresClusterVersionUpgradePolicy = "latest-patch"
+	PostgresClusterVersionUpgradePolicyLatestMinor   PostgresClusterVersionUpgradePolicy = "latest-minor"
+	PostgresClusterVersionUpgradePolicyLatestStable  PostgresClusterVersionUpgradePolicy = "latest-stable"
+	PostgresClusterVersionUpgradePolicyLatestMajor   PostgresClusterVersionUpgradePolicy = "latest-major"
+	PostgresClusterVersionUpgradePolicyLatestVersion PostgresClusterVersionUpgradePolicy = "latest-version"
+)
+
+// PostgresClusterVersionUpgradeSpec controls automatic PostgreSQL version upgrades.
+type PostgresClusterVersionUpgradeSpec struct {
+	// Mode selects who upgrades the PostgreSQL version.
+	// None does not upgrade when a newer patch appears. A change to spec.postgresVersion is applied immediately.
+	// Platform asks Thalassa to upgrade inside the maintenance window.
+	// Operator upgrades to the resolved spec.postgresVersion only during the maintenance hour.
+	// +kubebuilder:default=None
+	// +optional
+	Mode PostgresClusterVersionUpgradeMode `json:"mode,omitempty"`
+
+	// Policy is the Thalassa auto-upgrade policy. Required when mode is Platform.
+	// +optional
+	Policy PostgresClusterVersionUpgradePolicy `json:"policy,omitempty"`
+}
+
+// PostgresClusterUpgradeState is the observed automatic upgrade progress.
+// +kubebuilder:validation:Enum=Idle;WaitingForWindow;Scheduled;InProgress
+type PostgresClusterUpgradeState string
+
+const (
+	PostgresClusterUpgradeStateIdle             PostgresClusterUpgradeState = "Idle"
+	PostgresClusterUpgradeStateWaitingForWindow PostgresClusterUpgradeState = "WaitingForWindow"
+	PostgresClusterUpgradeStateScheduled        PostgresClusterUpgradeState = "Scheduled"
+	PostgresClusterUpgradeStateInProgress       PostgresClusterUpgradeState = "InProgress"
+)
+
+// PostgresClusterUpgradeStatus reports automatic PostgreSQL version upgrade progress.
+type PostgresClusterUpgradeStatus struct {
+	// TargetVersion is the PostgreSQL version the next upgrade will apply.
+	// +optional
+	TargetVersion string `json:"targetVersion,omitempty"`
+
+	// ScheduledAt is when the upgrade is scheduled to start.
+	// +optional
+	ScheduledAt *metav1.Time `json:"scheduledAt,omitempty"`
+
+	// State is Idle, WaitingForWindow, Scheduled, or InProgress.
+	// +optional
+	State PostgresClusterUpgradeState `json:"state,omitempty"`
+}
+
 // PostgresClusterSpec defines the desired state of a PostgreSQL DB cluster (Thalassa DBaaS).
+// +kubebuilder:validation:XValidation:rule="!has(self.versionUpgrade) || self.versionUpgrade.mode != 'Platform' || (has(self.versionUpgrade.policy) && has(self.maintenanceDay) && has(self.maintenanceStartAt))",message="Platform upgrade requires policy and a maintenance window"
+// +kubebuilder:validation:XValidation:rule="!has(self.versionUpgrade) || self.versionUpgrade.mode != 'Operator' || (has(self.maintenanceDay) && has(self.maintenanceStartAt))",message="Operator upgrade requires a maintenance window"
+// +kubebuilder:validation:XValidation:rule="!has(self.versionUpgrade) || self.versionUpgrade.mode == 'Platform' || !has(self.versionUpgrade.policy)",message="policy can only be set when version upgrade mode is Platform"
 type PostgresClusterSpec struct {
 	// Metadata allows optional name and label overrides for the created resource in Thalassa.
 	// +optional
@@ -196,12 +266,22 @@ type PostgresClusterSpec struct {
 	Parameters map[string]string `json:"parameters,omitempty"`
 
 	// MaintenanceDay is the day of the week for the maintenance window (0 = Sunday, 6 = Saturday).
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=6
 	// +optional
 	MaintenanceDay *int32 `json:"maintenanceDay,omitempty"`
 
 	// MaintenanceStartAt is the start hour of the maintenance window in UTC (0–23).
+	// The operator upgrade window is this single UTC hour.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=23
 	// +optional
 	MaintenanceStartAt *int32 `json:"maintenanceStartAt,omitempty"`
+
+	// VersionUpgrade controls automatic PostgreSQL version upgrades.
+	// The default mode is None: a newer patch does not upgrade the cluster.
+	// +optional
+	VersionUpgrade *PostgresClusterVersionUpgradeSpec `json:"versionUpgrade,omitempty"`
 
 	// DeleteProtection prevents the cluster from being deleted in Thalassa when true.
 	// +optional
@@ -288,6 +368,14 @@ type PostgresClusterStatus struct {
 	// EngineVersion is the resolved PostgreSQL engine version (e.g. "16.10").
 	// +optional
 	EngineVersion string `json:"engineVersion,omitempty"`
+
+	// AppliedPostgresVersion is the spec.postgresVersion string last used to choose an engine version.
+	// +optional
+	AppliedPostgresVersion string `json:"appliedPostgresVersion,omitempty"`
+
+	// Upgrade reports automatic PostgreSQL version upgrade progress.
+	// +optional
+	Upgrade *PostgresClusterUpgradeStatus `json:"upgrade,omitempty"`
 
 	// ReadyObservedAt is when the cluster was first observed with status "ready". Used to require the cluster
 	// to remain ready for a minimum duration before setting the Ready condition to true.

@@ -223,11 +223,16 @@ spec:
                 description: MaintenanceDay is the day of the week for the maintenance
                   window (0 = Sunday, 6 = Saturday).
                 format: int32
+                maximum: 6
+                minimum: 0
                 type: integer
               maintenanceStartAt:
-                description: MaintenanceStartAt is the start hour of the maintenance
-                  window in UTC (0–23).
+                description: |-
+                  MaintenanceStartAt is the start hour of the maintenance window in UTC (0–23).
+                  The operator upgrade window is this single UTC hour.
                 format: int32
+                maximum: 23
+                minimum: 0
                 type: integer
               metadata:
                 description: Metadata allows optional name and label overrides for
@@ -518,6 +523,34 @@ spec:
                     - name
                     type: object
                 type: object
+              versionUpgrade:
+                description: |-
+                  VersionUpgrade controls automatic PostgreSQL version upgrades.
+                  The default mode is None: a newer patch does not upgrade the cluster.
+                properties:
+                  mode:
+                    default: None
+                    description: |-
+                      Mode selects who upgrades the PostgreSQL version.
+                      None does not upgrade when a newer patch appears. A change to spec.postgresVersion is applied immediately.
+                      Platform asks Thalassa to upgrade inside the maintenance window.
+                      Operator upgrades to the resolved spec.postgresVersion only during the maintenance hour.
+                    enum:
+                    - None
+                    - Platform
+                    - Operator
+                    type: string
+                  policy:
+                    description: Policy is the Thalassa auto-upgrade policy. Required
+                      when mode is Platform.
+                    enum:
+                    - latest-patch
+                    - latest-minor
+                    - latest-stable
+                    - latest-major
+                    - latest-version
+                    type: string
+                type: object
               volumeTypeClassId:
                 description: |-
                   VolumeTypeClassId is the Thalassa volume type class ID for storage (e.g. SSD).
@@ -529,9 +562,24 @@ spec:
             - storageGB
             - volumeTypeClassId
             type: object
+            x-kubernetes-validations:
+            - message: Platform upgrade requires policy and a maintenance window
+              rule: '!has(self.versionUpgrade) || self.versionUpgrade.mode != ''Platform''
+                || (has(self.versionUpgrade.policy) && has(self.maintenanceDay) &&
+                has(self.maintenanceStartAt))'
+            - message: Operator upgrade requires a maintenance window
+              rule: '!has(self.versionUpgrade) || self.versionUpgrade.mode != ''Operator''
+                || (has(self.maintenanceDay) && has(self.maintenanceStartAt))'
+            - message: policy can only be set when version upgrade mode is Platform
+              rule: '!has(self.versionUpgrade) || self.versionUpgrade.mode == ''Platform''
+                || !has(self.versionUpgrade.policy)'
           status:
             description: PostgresClusterStatus defines the observed state of PostgresCluster.
             properties:
+              appliedPostgresVersion:
+                description: AppliedPostgresVersion is the spec.postgresVersion string
+                  last used to choose an engine version.
+                type: string
               appliedRestore:
                 description: |-
                   AppliedRestore is the spec.restore value captured when restore started.
@@ -793,6 +841,27 @@ spec:
                     description: |-
                       SourceClusterIdentity is the Thalassa identity of the cluster the backup belongs to, when known.
                       The source cluster is not modified.
+                    type: string
+                type: object
+              upgrade:
+                description: Upgrade reports automatic PostgreSQL version upgrade
+                  progress.
+                properties:
+                  scheduledAt:
+                    description: ScheduledAt is when the upgrade is scheduled to start.
+                    format: date-time
+                    type: string
+                  state:
+                    description: State is Idle, WaitingForWindow, Scheduled, or InProgress.
+                    enum:
+                    - Idle
+                    - WaitingForWindow
+                    - Scheduled
+                    - InProgress
+                    type: string
+                  targetVersion:
+                    description: TargetVersion is the PostgreSQL version the next
+                      upgrade will apply.
                     type: string
                 type: object
             type: object
